@@ -28,6 +28,7 @@ import {
   type Sale,
   type StockSummary,
   type ReportSummary,
+  type DailySales,
 } from "./lib/api";
 
 type CartLine = { product: Product; quantity: number };
@@ -71,6 +72,7 @@ export default function App() {
   const [sales, setSales] = useState<Sale[]>([]);
   const [inventory, setInventory] = useState<StockSummary | null>(null);
   const [reports, setReports] = useState<ReportSummary | null>(null);
+  const [dailySales, setDailySales] = useState<DailySales[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<
     "cash" | "upi" | "card" | "other"
   >("cash");
@@ -180,6 +182,7 @@ export default function App() {
         .reports()
         .then(setReports)
         .catch((e) => setError(e.message));
+    if (page === "reports") void api.dailyReports(14).then(setDailySales).catch(e=>setError(e.message));
   }, [page]);
   const filtered = useMemo(
     () =>
@@ -270,6 +273,7 @@ export default function App() {
     }
   }
 
+  const dailyChartMax = Math.max(1, ...dailySales.map(d => Number(d.net_sales_ex_tax)));
   return (
     <div className={"pos-app" + (darkMode ? " dark-theme" : "")}>
       <aside className="rail">
@@ -701,6 +705,20 @@ export default function App() {
                   <div><small>LOW STOCK</small><b>{reports.low_stock_count}</b></div>
                   <div><small>STOCK UNITS (MIXED)</small><b>{reports.inventory_units}</b><span>Combined units shown for reference only</span></div>
                 </div>
+                <section className="daily-chart">
+                  <div className="section-kicker">SALES TREND · LAST 14 DAYS</div>
+                  <h3>Daily net sales and gross profit</h3>
+                  <div className="daily-chart-grid">{dailySales.map(day=>(
+                    <div className="daily-chart-col" key={day.date} title={day.date + ": " + money(Number(day.net_sales_ex_tax))}>
+                      <div className="daily-bar-track">
+                        <div className="daily-bar" style={{height: (Math.max(0,Number(day.net_sales_ex_tax))/dailyChartMax)*100+"%"}}/>
+                      </div>
+                      <small>{day.date.slice(5)}</small>
+                      <b>{day.gross_profit === null ? "N/A" : money(Number(day.gross_profit))}</b>
+                    </div>
+                  ))}</div>
+                  <p className="form-hint">Bars show sales before tax. Labels show gross profit; N/A means purchase costs are unavailable for that date.</p>
+                </section>
                 <p className="form-hint report-note">{reports.note}</p>
                 {!reports.all_time_financials.profit_complete && <p className="form-hint report-caution">Some purchase costs are missing. Gross profit is intentionally not displayed as an accurate total until all sales lines have cost snapshots.</p>}
               </>
