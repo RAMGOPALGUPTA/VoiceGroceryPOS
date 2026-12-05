@@ -81,7 +81,11 @@ jobs:
             if (!$ready) { throw "Packaged backend health check never became ready." }
             $voice = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/voice/status" -TimeoutSec 10
             if (!$voice.enabled) { throw "Bundled offline ASR is not ready: $($voice.message)" }
-            Write-Host "Packaged backend and offline model readiness verified."
+            $sample = Join-Path $env:RUNNER_TEMP "voice-silence.wav"
+            & backend/.venv/Scripts/python.exe -c 'import wave,sys; w=wave.open(sys.argv[1],"wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000)); w.close()' $sample
+            $transcript = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/voice/transcribe" -Method Post -Form @{file=Get-Item $sample} -TimeoutSec 180
+            if ($null -eq $transcript.text) { throw "Speech transcription endpoint did not return a transcript field." }
+            Write-Host "Packaged backend and offline speech inference verified."
           } finally {
             if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
