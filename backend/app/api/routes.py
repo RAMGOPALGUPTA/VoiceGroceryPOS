@@ -521,17 +521,17 @@ async def voice_transcribe(file: _UploadFile = _File(...)):
     suffix = Path(file.filename or "speech.webm").suffix.lower()
     if suffix not in {".webm", ".wav", ".mp3", ".m4a", ".ogg"}:
         raise HTTPException(status_code=415, detail="Use WebM, WAV, MP3, M4A or OGG audio")
-    audio = await file.read()
+    audio = await file.read(20 * 1024 * 1024 + 1)
     if not audio or len(audio) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Audio must be non-empty and at most 20 MB")
     import tempfile
-    from pathlib import Path
+    from starlette.concurrency import run_in_threadpool
     from app.services.voice import transcribe_file
     temp_path = None
     try:
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
             handle.write(audio); temp_path = handle.name
-        return transcribe_file(temp_path)
+        return await run_in_threadpool(transcribe_file, temp_path)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ImportError as exc:
