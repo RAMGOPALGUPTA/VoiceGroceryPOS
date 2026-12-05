@@ -1256,6 +1256,22 @@ export default function App() {
                 />
               </label>
             </div>
+            <div className="form-grid">
+              <label>Purchase / cost price (₹)
+                <input type="number" min="0" step="0.01" value={newCost} onChange={event=>setNewCost(event.target.value)} placeholder="Needed for profit reporting"/>
+              </label>
+              <label>Stock and sale unit
+                <select className="form-select" value={newUnit} onChange={event=>setNewUnit(event.target.value)}>
+                  <option value="piece">Piece</option>
+                  <option value="packet">Packet</option>
+                  <option value="kg">Kilogram</option>
+                  <option value="g">Gram</option>
+                  <option value="litre">Litre</option>
+                  <option value="ml">Millilitre</option>
+                </select>
+              </label>
+            </div>
+            <p className="form-hint">Set the cost price per stock unit. The system snapshots this figure when items are sold.</p>
             <button className="save-product" type="submit">
               <Plus size={16} /> Save product
             </button>
