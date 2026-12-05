@@ -76,3 +76,17 @@ def test_stock_actions_deactivation_retains_record():
     assert disabled.status_code == 204
     item = client.get(f"/api/v1/products/{product['id']}").json()
     assert item["is_active"] is False
+
+
+def test_voice_transcribe_multipart_reaches_engine(monkeypatch):
+    from pathlib import Path
+    from app.services import voice
+
+    def fake_transcribe(path):
+        assert Path(path).read_bytes() == b"test-audio"
+        return {"text": "do kilo chawal", "language": "hi", "language_probability": 0.99}
+
+    monkeypatch.setattr(voice, "transcribe_file", fake_transcribe)
+    response = client.post("/api/v1/voice/transcribe", files={"file": ("voice.webm", b"test-audio", "audio/webm")})
+    assert response.status_code == 200, response.text
+    assert response.json()["text"] == "do kilo chawal"
