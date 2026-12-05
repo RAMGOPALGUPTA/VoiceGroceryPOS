@@ -23,7 +23,7 @@ def configured_model_path() -> Path:
 def voice_status() -> dict:
     model_path = configured_model_path()
     package_available = importlib.util.find_spec("faster_whisper") is not None
-    model_available = model_path.is_dir() and any(model_path.iterdir())
+    model_available = model_path.is_dir() and (model_path / "model.bin").is_file() and (model_path / "config.json").is_file()
     return {
         "enabled": package_available and model_available,
         "package_available": package_available,
