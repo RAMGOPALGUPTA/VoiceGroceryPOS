@@ -43,6 +43,8 @@ export type Sale = {
     sku_snapshot: string;
     quantity: string;
     unit_price: string;
+    unit_cost_snapshot?: string | null;
+    line_cost_snapshot?: string | null;
     line_total: string;
     unit_snapshot: string;
   }[];
@@ -52,6 +54,7 @@ export type StockSummary = {
   low_stock_count: number;
   products: Product[];
 };
+export type FinancialTotals = {net_sales_ex_tax:string;cogs_recorded:string;gross_profit:string|null;gross_margin_percent:string|null;costed_lines:number;uncosted_lines:number;profit_complete:boolean};
 export type ReportSummary = {
   today_sales_count: number;
   today_revenue: string;
@@ -59,6 +62,11 @@ export type ReportSummary = {
   all_time_revenue: string;
   low_stock_count: number;
   inventory_units: string;
+  today_financials: FinancialTotals;
+  all_time_financials: FinancialTotals;
+  inventory_cost_value:string;
+  products_missing_cost:number;
+  note:string;
 };
 export type VoiceStatus = {
   enabled: boolean;
