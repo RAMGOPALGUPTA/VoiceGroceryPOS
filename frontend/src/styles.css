@@ -1515,3 +1515,24 @@ button {
 .dark-theme .report-note { background:#243c2b; }
 .dark-theme .report-caution { background:#463621; color:#ecd19a; }
 .dark-theme .error-strip { background:#442d29; border-color:#8b4e42; color:#ffbdb2; }
+
+/* Sales profit columns and fourteen-day operational trend */
+.sales-data-head,.sales-data-row{grid-template-columns:minmax(180px,1.3fr) minmax(130px,1fr) .65fr .85fr .95fr .7fr auto;min-width:990px}
+.sales-data-row .profit-figure{color:#32784b}
+.sales-data-row .loss-figure{color:#a74944}
+.daily-chart{background:#fff;border:1px solid #dde1d8;border-radius:10px;padding:22px;margin:20px 0}
+.daily-chart h3{font-size:18px;font-weight:700;letter-spacing:-.4px;color:#2b3e30;margin:6px 0 16px}
+.daily-chart-grid{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));align-items:end;gap:12px;min-height:220px}
+.daily-chart-col{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0}
+.daily-bar-track{width:100%;height:140px;border-radius:6px 6px 0 0;background:#f1f4ee;display:flex;align-items:flex-end;overflow:hidden}
+.daily-bar{width:100%;min-height:0;background:linear-gradient(180deg,#79ad83,#2d5641);border-radius:5px 5px 0 0;transition:height .2s}
+.daily-chart-col small{font-size:9px;color:#7b897d;white-space:nowrap}
+.daily-chart-col b{font-size:9px;color:#416147;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dark-theme .daily-chart{background:#1b2c23;border-color:#39513f}
+.dark-theme .daily-chart h3{color:#eef7ed}
+.dark-theme .daily-bar-track{background:#284034}
+.dark-theme .daily-chart-col b{color:#c8edc9}
+.dark-theme .sales-data-row .profit-figure{color:#8fd7a0}
+.dark-theme .sales-data-row .loss-figure{color:#f6a199}
+@media(max-width:1200px){.daily-chart-grid{gap:6px}.daily-chart-col small{font-size:8px}.daily-chart-col b{font-size:8px}}
+@media print{.receipt-modal .modal-close,.receipt-modal .save-product,.receipt-modal .outline-action,.receipt-modal .import-actions{display:none!important}.receipt-modal{width:76mm!important;padding:3mm!important;margin:0!important}.receipt-lines>div,.receipt-total{font-size:10pt!important;color:#000!important}@page{size:80mm auto;margin:2mm}}
