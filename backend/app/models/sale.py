@@ -29,6 +29,8 @@ class SaleItem(Base):
     unit_snapshot: Mapped[str] = mapped_column(String(24))
     quantity: Mapped[Decimal] = mapped_column(Numeric(14,3))
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12,2))
+    unit_cost_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12,2),nullable=True)
+    line_cost_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(12,2),nullable=True)
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(6,3), default=Decimal("0"))
     line_subtotal: Mapped[Decimal] = mapped_column(Numeric(12,2))
     line_tax: Mapped[Decimal] = mapped_column(Numeric(12,2))
