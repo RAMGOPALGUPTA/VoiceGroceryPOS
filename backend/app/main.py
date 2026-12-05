@@ -39,6 +39,7 @@ def ensure_local_schema():
     import sys
     from alembic import command
     from alembic.config import Config
+    from alembic.script import ScriptDirectory
     from sqlalchemy import inspect
     from sqlalchemy.engine import make_url
 
@@ -48,8 +49,14 @@ def ensure_local_schema():
     config.set_main_option("sqlalchemy.url", settings.database_url)
 
     existing_tables = set(inspect(engine).get_table_names())
+    current_revision = None
+    if "alembic_version" in existing_tables:
+        with engine.connect() as conn:
+            current_revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
+    target_revision = ScriptDirectory.from_config(config).get_current_head()
+    migration_needed = current_revision != target_revision
     url = make_url(settings.database_url)
-    if existing_tables and url.get_backend_name() == "sqlite":
+    if migration_needed and existing_tables and url.get_backend_name() == "sqlite":
         name = url.database
         if name and name != ":memory:":
             source_path = Path(name)
