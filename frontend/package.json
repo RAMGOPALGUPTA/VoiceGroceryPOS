@@ -44,6 +44,10 @@
       {
         "from": "../backend/dist/voicegrocery-backend.exe",
         "to": "backend/voicegrocery-backend.exe"
+      },
+      {
+        "from": "../backend/models/faster-whisper-small",
+        "to": "models/faster-whisper-small"
       }
     ],
     "win": {
