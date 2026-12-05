@@ -50,6 +50,12 @@ function categoryFor(product: Product) {
   if (/clean|detergent|phenyl|dishwash|floor/.test(value)) return "Household";
   return "Staples";
 }
+const saleProfit = (sale: Sale): number | null => {
+  if (sale.status !== "completed") return null;
+  if (sale.items.some(item => item.line_cost_snapshot == null)) return null;
+  return Number(sale.subtotal) - Number(sale.discount_total) -
+    sale.items.reduce((sum,item)=>sum+Number(item.line_cost_snapshot),0);
+};
 const money = (value: number) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -643,25 +649,28 @@ export default function App() {
             )}
             {page === "sales" && (
               <div className="data-table">
-                <div className="data-head">
+                <div className="data-head sales-data-head">
                   <span>RECEIPT</span>
                   <span>DATE</span>
-                  <span>ITEMS</span>
                   <span>PAYMENT</span>
-                  <span>TOTAL</span>
+                  <span>SALES</span>
+                  <span>GROSS PROFIT</span>
+                  <span>STATUS</span>
+                  <span>ACTION</span>
                 </div>
                 {sales.map((sale) => (
                   <div
-                    className="data-row clickable-row"
+                    className="data-row clickable-row sales-data-row"
                     key={sale.id}
                     onClick={() => setLastSale(sale)}
                     title="Open receipt details"
                   >
                     <b>{sale.receipt_number}</b>
                     <span>{new Date(sale.created_at).toLocaleString()}</span>
-                    <span>{sale.items.length}</span>
                     <span>{sale.payment_method.toUpperCase()}</span>
                     <b>{money(Number(sale.grand_total))}</b>
+                    <b className={saleProfit(sale)!==null && saleProfit(sale)! < 0 ? "loss-figure" : "profit-figure"}>{sale.status === "refunded" ? "Reversed" : saleProfit(sale) === null ? "Cost missing" : money(saleProfit(sale)!)}</b>
+                    <span className={sale.status === "completed" ? "stock-status" : "stock-status low"}>{sale.status}</span>
                     <button
                       className="table-action"
                       onClick={(event) => {
