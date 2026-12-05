@@ -50,6 +50,7 @@ export type Sale = {
     unit_snapshot: string;
   }[];
 };
+export type StockMovement = {id:number;product_id:number;quantity_delta:string;stock_unit:string;movement_type:string;reference_type:string|null;reference_id:string|null;note:string|null};
 export type StockSummary = {
   product_count: number;
   low_stock_count: number;
@@ -115,6 +116,8 @@ export const api = {
       { method: "POST" },
     ),
   products: () => request<Product[]>("/products"),
+  archivedProducts: () => request<Product[]>("/products?include_inactive=true").then(list=>list.filter(p=>!p.is_active)),
+  stockMovements: (limit=15) => request<StockMovement[]>(`/inventory/movements?limit=${limit}`),
   voiceStatus: () => request<VoiceStatus>("/voice/status"),
   interpretText: (transcript: string) => request<{
     transcript: string;
@@ -190,7 +193,7 @@ export const api = {
   updateProduct: (
     id: number,
     patch: Partial<
-      Pick<Product, "name" | "selling_price" | "brand" | "reorder_level" | "cost_price">
+      Pick<Product, "name" | "selling_price" | "brand" | "barcode" | "tax_rate" | "reorder_level" | "cost_price" | "is_active">
     >,
   ) =>
     request<Product>("/products/" + id, {
