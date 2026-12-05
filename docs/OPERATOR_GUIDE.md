@@ -34,6 +34,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
+alembic upgrade head
 python -m scripts.seed_sample_data
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
