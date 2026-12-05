@@ -5,6 +5,7 @@ export type Product = {
   sku: string;
   name: string;
   brand?: string | null;
+  barcode?: string | null;
   selling_price: string | number;
   cost_price?: string | number | null;
   stock_quantity: string | number;
