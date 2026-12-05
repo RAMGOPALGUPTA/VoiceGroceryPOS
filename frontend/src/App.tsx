@@ -18,6 +18,8 @@ import {
   ReceiptText,
   CircleHelp,
   Command,
+  Moon,
+  Sun,
 } from "lucide-react";
 import {
   api,
@@ -110,6 +112,17 @@ export default function App() {
   const [stockDelta, setStockDelta] = useState("");
   const [stockNote, setStockNote] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => window.localStorage.getItem("voicepos-theme") === "dark");
+  const [hasDraft, setHasDraft] = useState(() => Boolean(window.localStorage.getItem("voicepos-draft")));
+  const [showHelp, setShowHelp] = useState(false);
+  const [showConfirmCheckout, setShowConfirmCheckout] = useState(false);
+  const [refundCandidate, setRefundCandidate] = useState<Sale | null>(null);
+  const [refundReason, setRefundReason] = useState("");
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [newCost, setNewCost] = useState("");
+  const [newUnit, setNewUnit] = useState("piece");
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const checkoutKeyRef = useRef(crypto.randomUUID());
 
   async function refresh() {
     try {
@@ -130,6 +143,20 @@ export default function App() {
   }
   useEffect(() => {
     void refresh();
+  }, []);
+  useEffect(() => {
+    window.localStorage.setItem("voicepos-theme", darkMode ? "dark" : "light");
+  }, [darkMode]);
+  useEffect(() => {
+    const hotkey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPage("sale");
+        requestAnimationFrame(() => searchRef.current?.focus());
+      }
+    };
+    window.addEventListener("keydown", hotkey);
+    return () => window.removeEventListener("keydown", hotkey);
   }, []);
   useEffect(() => {
     if (page === "stock")
@@ -155,6 +182,8 @@ export default function App() {
           product.name +
           " " +
           product.sku +
+          " " +
+          (product.barcode || "") +
           " " +
           (product.brand || "")
         )
@@ -184,6 +213,10 @@ export default function App() {
   const amountDue = subtotal + taxTotal;
 
   function add(product: Product) {
+    if (Number(product.stock_quantity) <= 0) {
+      setError(product.name + " is out of stock");
+      return;
+    }
     setCart((current) => {
       const found = current.find((line) => line.product.id === product.id);
       return found
@@ -213,15 +246,18 @@ export default function App() {
         sku,
         name,
         selling_price: price,
+        cost_price: newCost.trim() ? newCost : null,
         stock_quantity: stock,
-        stock_unit: "piece",
-        sale_unit: "piece",
+        stock_unit: newUnit,
+        sale_unit: newUnit,
       });
       setShowAdd(false);
       setName("");
       setSku("");
       setPrice("");
       setStock("");
+      setNewCost("");
+      setNewUnit("piece");
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save product");
@@ -229,7 +265,7 @@ export default function App() {
   }
 
   return (
-    <div className="pos-app">
+    <div className={"pos-app" + (darkMode ? " dark-theme" : "")}>
       <aside className="rail">
         <div className="rail-brand">
           <span className="brand-symbol">
@@ -271,7 +307,7 @@ export default function App() {
           <small>Reports</small>
         </button>
         <div className="rail-spacer" />
-        <button className="rail-link" title="Help">
+        <button className="rail-link" title="Help and setup" onClick={() => setShowHelp(true)}>
           <CircleHelp size={18} />
           <small>Help</small>
         </button>
@@ -286,6 +322,9 @@ export default function App() {
             </h1>
           </div>
           <div className="header-right">
+            <button className="theme-switch" onClick={() => setDarkMode(current => !current)} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-label="Toggle dark mode">
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />} <span>{darkMode ? "Light mode" : "Dark mode"}</span>
+            </button>
             <div
               className={
                 "service-state " +
@@ -340,8 +379,16 @@ export default function App() {
             <div className="search-row">
               <Search size={18} />
               <input
+                ref={searchRef}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    const exact = products.find(p => p.sku.toLowerCase() === search.trim().toLowerCase() || p.barcode === search.trim());
+                    if (exact) {add(exact);setSearch("");} else if (filtered.length === 1) {add(filtered[0]);setSearch("");}
+                  }
+                }}
                 placeholder="Scan barcode or search product name…"
               />
               <kbd>
