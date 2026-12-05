@@ -7,6 +7,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database.session import get_db
+from app.core.config import settings
+from zoneinfo import ZoneInfo
+from datetime import timezone as _timezone, timedelta as _timedelta
 from app.models import Category, Product, ProductAlias, StockMovement, Sale, SaleItem, Payment, Refund
 from app.schemas.category import CategoryCreate, CategoryRead
 from app.schemas.sale import CheckoutRequest, SaleRead
@@ -423,9 +426,9 @@ def reports_summary(db: Session = Depends(get_db)):
     Do not manufacture a cost for items with no purchase price or for historical
     transactions predating cost snapshots. Report coverage explicitly.
     """
-    today = _datetime.now().date()
+    today = _datetime.now(ZoneInfo(settings.store_timezone)).date()
     sales = db.scalars(select(Sale).where(Sale.status == "completed").order_by(Sale.created_at.desc())).unique().all()
-    today_sales = [s for s in sales if s.created_at.date() == today]
+    today_sales = [s for s in sales if s.created_at.replace(tzinfo=_timezone.utc).astimezone(ZoneInfo(settings.store_timezone)).date() == today]
     products = db.scalars(select(Product).where(Product.is_active.is_(True))).all()
 
     def totals(group):
@@ -467,6 +470,44 @@ def reports_summary(db: Session = Depends(get_db)):
         "products_missing_cost": sum(1 for p in products if p.cost_price is None),
         "note": "Gross profit excludes operating expenses. Revenue excludes refunded sales; historical cost or items missing purchase price make profit incomplete.",
     }
+
+
+@router.get("/reports/daily")
+def daily_reports(days: int = Query(default=14, ge=1, le=90), db: Session = Depends(get_db)):
+    tz = ZoneInfo(settings.store_timezone)
+    today = _datetime.now(tz).date()
+    start = today - _timedelta(days=days - 1)
+    completed = db.scalars(select(Sale).where(Sale.status == "completed")).unique().all()
+    grouped = {}
+    for sale in completed:
+        date = sale.created_at.replace(tzinfo=_timezone.utc).astimezone(tz).date()
+        if date < start or date > today:
+            continue
+        entry = grouped.setdefault(date, {"count": 0, "receipts": Decimal("0"), "net_sales": Decimal("0"),
+                                         "cogs": Decimal("0"), "unknown": 0})
+        entry["count"] += 1
+        entry["receipts"] += Decimal(sale.grand_total)
+        entry["net_sales"] += Decimal(sale.subtotal) - Decimal(sale.discount_total)
+        for line in sale.items:
+            if line.line_cost_snapshot is None:
+                entry["unknown"] += 1
+            else:
+                entry["cogs"] += Decimal(line.line_cost_snapshot)
+    rows = []
+    for number in range(days):
+        date = start + _timedelta(days=number)
+        entry = grouped.get(date, {"count": 0, "receipts": Decimal("0"), "net_sales": Decimal("0"),
+                                   "cogs": Decimal("0"), "unknown": 0})
+        rows.append({
+            "date": date.isoformat(),
+            "sales_count": entry["count"],
+            "receipts": str(_money(entry["receipts"])),
+            "net_sales_ex_tax": str(_money(entry["net_sales"])),
+            "recorded_cogs": str(_money(entry["cogs"])),
+            "gross_profit": str(_money(entry["net_sales"] - entry["cogs"])) if not entry["unknown"] else None,
+            "missing_cost_lines": entry["unknown"],
+        })
+    return rows
 
 
 @router.get("/voice/status")
