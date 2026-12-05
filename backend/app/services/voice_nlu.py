@@ -184,9 +184,16 @@ def interpret(transcript: str, products, aliases):
     for start, end in sorted(consumed, reverse=True):
         remainder = remainder[:start] + " " * (end - start) + remainder[end:]
     remainder = re.sub(r"\s+", " ", remainder).strip()
+    leftovers = []
+    for token in remainder.split():
+        if token in NUMBERS or token in UNITS or token in HALVES or token in JOINERS:
+            continue
+        if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", token):
+            continue
+        leftovers.append(token)
     return {
         "transcript": transcript,
         "items": items,
-        "unmatched_text": remainder,
+        "unmatched_text": " ".join(leftovers),
         "confirmation_required": True,
     }
