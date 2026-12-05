@@ -19,6 +19,8 @@ class SaleItemRead(BaseModel):
     unit_snapshot: str
     quantity: Decimal
     unit_price: Decimal
+    unit_cost_snapshot: Decimal | None = None
+    line_cost_snapshot: Decimal | None = None
     tax_rate: Decimal
     line_subtotal: Decimal
     line_tax: Decimal
