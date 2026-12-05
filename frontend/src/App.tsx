@@ -27,6 +27,7 @@ import {
   type ImportPreview,
   type Sale,
   type StockSummary,
+  type StockMovement,
   type ReportSummary,
   type DailySales,
 } from "./lib/api";
@@ -120,6 +121,10 @@ export default function App() {
   const [stockDelta, setStockDelta] = useState("");
   const [stockNote, setStockNote] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
+  const [archivedProducts, setArchivedProducts] = useState<Product[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [deleteCandidate, setDeleteCandidate] = useState<Product | null>(null);
   const [darkMode, setDarkMode] = useState(() => window.localStorage.getItem("voicepos-theme") === "dark");
   const [hasDraft, setHasDraft] = useState(() => Boolean(window.localStorage.getItem("voicepos-draft")));
   const [showHelp, setShowHelp] = useState(false);
@@ -172,6 +177,8 @@ export default function App() {
         .inventory()
         .then(setInventory)
         .catch((e) => setError(e.message));
+    if (page === "stock") void api.stockMovements(12).then(setStockMovements).catch(e=>setError(e.message));
+    if (page === "stock") void api.archivedProducts().then(setArchivedProducts).catch(e=>setError(e.message));
     if (page === "sales")
       void api
         .sales()
@@ -644,10 +651,30 @@ export default function App() {
                       <div className="stock-actions">
                         <button className="table-action" onClick={() => { setSelectedProduct(p); setEditName(p.name); setEditSellingPrice(String(p.selling_price)); setEditCostPrice(p.cost_price == null ? "" : String(p.cost_price)); setProductAction("edit"); }}>Edit</button>
                         <button className="table-action" onClick={() => { setSelectedProduct(p); setStockDelta(""); setStockNote("Manual stock adjustment"); setProductAction("adjust"); }}>Adjust</button>
-                        <button className="table-action danger-action" onClick={async () => { if (!window.confirm("Deactivate " + p.name + "? It will no longer appear in checkout, but existing sales history will be retained.")) return; try { await api.deactivateProduct(p.id); setInventory(await api.inventory()); await refresh(); } catch (e) { setError(e instanceof Error ? e.message : "Could not deactivate product"); } }}>Delete</button>
+                        <button className="table-action danger-action" onClick={()=>setDeleteCandidate(p)}>Delete</button>
                       </div>
                     </div>
                   ))}
+                </div>
+                <div className="inventory-lower">
+                  <section className="inventory-section">
+                    <div className="section-kicker">INVENTORY AUDIT TRAIL</div>
+                    <h3>Recent stock movements</h3>
+                    {stockMovements.length ? <div className="stock-movement-list">{stockMovements.map(m=>(
+                      <div key={m.id}><b className={Number(m.quantity_delta)>=0 ? "positive-movement" : "negative-movement"}>{Number(m.quantity_delta)>0?"+":""}{m.quantity_delta} {m.stock_unit}</b><span>{m.movement_type.replaceAll("_"," ")}</span><small>{m.note || "—"}</small></div>
+                    ))}</div> : <p className="form-hint">No stock movements recorded yet.</p>}
+                  </section>
+                  <section className="inventory-section">
+                    <div className="section-kicker">ARCHIVED PRODUCTS</div>
+                    <h3>{archivedProducts.length} inactive products</h3>
+                    <button className="outline-action" onClick={()=>setShowArchived(value=>!value)}>{showArchived?"Hide archived products":"Show archived products"}</button>
+                    {showArchived && <div className="archived-list">{archivedProducts.map(p=>(
+                      <div key={p.id}><span>{p.name} · {p.sku}</span><button className="table-action" onClick={async()=>{
+                        try {await api.updateProduct(p.id,{is_active:true});setArchivedProducts(await api.archivedProducts());setInventory(await api.inventory());await refresh();}
+                        catch(e){setError(e instanceof Error?e.message:"Could not restore product");}
+                      }}>Restore</button></div>
+                    ))}</div>}
+                  </section>
                 </div>
               </>
             )}
@@ -1172,6 +1199,18 @@ export default function App() {
           </section>
         </div>
       )}
+      {deleteCandidate && (
+        <div className="modal-backdrop" onClick={()=>setDeleteCandidate(null)}>
+          <section className="modal receipt-modal" onClick={e=>e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Delete product">
+            <div className="modal-heading"><div><div className="section-kicker">INVENTORY · DEACTIVATE</div><h3>{deleteCandidate.name}</h3></div><button className="modal-close" onClick={()=>setDeleteCandidate(null)}><X size={18}/></button></div>
+            <p className="form-hint">The product will disappear from billing and active inventory. Historical sales and stock movements remain available. It can be restored from Archived Products.</p>
+            <div className="import-actions"><button className="outline-action" onClick={()=>setDeleteCandidate(null)}>Cancel</button><button className="save-product" onClick={async()=>{
+              try {await api.deactivateProduct(deleteCandidate.id);setDeleteCandidate(null);setInventory(await api.inventory());setArchivedProducts(await api.archivedProducts());await refresh();}
+              catch(e){setError(e instanceof Error ? e.message : "Product could not be archived");}
+            }}>Deactivate product</button></div>
+          </section>
+        </div>
+      )}
       {productAction && selectedProduct && (
         <div className="modal-backdrop" onClick={() => !actionBusy && setProductAction(null)}>
           <form className="modal product-action-modal" onSubmit={async (event) => {
@@ -1191,6 +1230,7 @@ export default function App() {
               setProductAction(null);
               setSelectedProduct(null);
               setInventory(await api.inventory());
+              setStockMovements(await api.stockMovements(12));
               await refresh();
             } catch(e) {setError(e instanceof Error ? e.message : "Inventory operation failed");} finally {setActionBusy(false);}
           }} onClick={event => event.stopPropagation()}>
