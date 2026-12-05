@@ -546,27 +546,7 @@ export default function App() {
               disabled={
                 cart.length === 0 || checkoutBusy || health !== "Connected"
               }
-              onClick={async () => {
-                setCheckoutBusy(true);
-                try {
-                  const sale = await api.checkout({
-                    idempotency_key: crypto.randomUUID(),
-                    payment_method: paymentMethod,
-                    discount: "0",
-                    items: cart.map((line) => ({
-                      product_id: line.product.id,
-                      quantity: line.quantity,
-                    })),
-                  });
-                  setLastSale(sale);
-                  setCart([]);
-                  await refresh();
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : "Checkout failed");
-                } finally {
-                  setCheckoutBusy(false);
-                }
-              }}
+              onClick={() => setShowConfirmCheckout(true)}
             >
               <span>{checkoutBusy ? "Processing…" : "Take payment"}</span>
               <b>{money(amountDue)}</b>
@@ -590,16 +570,30 @@ export default function App() {
               </label>
             </div>
             <div className="bill-actions">
-              <button onClick={() => setCart([])} disabled={cart.length === 0}>
+              <button onClick={() => {setCart([]);checkoutKeyRef.current=crypto.randomUUID();}} disabled={cart.length === 0}>
                 <Trash2 size={14} /> Clear bill
               </button>
-              <button disabled>
-                <ReceiptText size={14} /> Save draft
-              </button>
+              <button
+                disabled={cart.length===0}
+                onClick={() => {
+                  window.localStorage.setItem("voicepos-draft",JSON.stringify(cart.map(line=>({product_id:line.product.id,quantity:line.quantity}))));
+                  setHasDraft(true);
+                  setCart([]);
+                  checkoutKeyRef.current=crypto.randomUUID();
+                }}
+              ><ReceiptText size={14}/> Save draft</button>
             </div>
+            {hasDraft && <button className="draft-restore" onClick={()=>{
+              try{
+                const saved=JSON.parse(window.localStorage.getItem("voicepos-draft")||"[]") as {product_id:number;quantity:number}[];
+                const found=saved.map(line=>({product:products.find(p=>p.id===line.product_id),quantity:line.quantity})).filter((x):x is CartLine=>Boolean(x.product)&&x.quantity>0);
+                setCart(found);
+                window.localStorage.removeItem("voicepos-draft");setHasDraft(false);
+                checkoutKeyRef.current=crypto.randomUUID();
+              }catch(e){setError("Saved draft is invalid and cannot be restored.");}
+            }}>Restore previously saved bill</button>}
             <div className="bill-footnote">
-              <CloudOff size={13} /> Your register works locally. Checkout is
-              being connected.
+              <CloudOff size={13} /> Local checkout · validates stock and prices before payment. Printing uses the Windows print dialog.
             </div>
           </aside>
         </div>
@@ -670,25 +664,10 @@ export default function App() {
                     <b>{money(Number(sale.grand_total))}</b>
                     <button
                       className="table-action"
-                      onClick={async (event) => {
+                      onClick={(event) => {
                         event.stopPropagation();
-                        if (
-                          !window.confirm(
-                            "Refund this entire sale and restore its stock?",
-                          )
-                        )
-                          return;
-                        const reason = window.prompt("Reason for refund:");
-                        if (!reason) return;
-                        try {
-                          await api.refund(sale.id, reason);
-                          setSales(await api.sales());
-                          setInventory(await api.inventory().catch(() => null));
-                        } catch (e) {
-                          setError(
-                            e instanceof Error ? e.message : "Refund failed",
-                          );
-                        }
+                        setRefundCandidate(sale);
+                        setRefundReason("");
                       }}
                       disabled={sale.status !== "completed"}
                     >
@@ -855,6 +834,71 @@ export default function App() {
         </small>
       </button>
 
+      {showConfirmCheckout && (
+        <div className="modal-backdrop" onClick={() => !checkoutBusy && setShowConfirmCheckout(false)}>
+          <section className="modal receipt-modal checkout-confirm" onClick={event=>event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Confirm payment">
+            <div className="modal-heading">
+              <div><div className="section-kicker">CHECKOUT · FINAL REVIEW</div><h3>Confirm customer payment</h3></div>
+              <button className="modal-close" disabled={checkoutBusy} onClick={()=>setShowConfirmCheckout(false)}><X size={18}/></button>
+            </div>
+            <p className="form-hint">This action records a completed sale and deducts stock. Check item quantities and the actual payment before confirming.</p>
+            <div className="receipt-lines">{cart.map(line=><div key={line.product.id}><span>{line.product.name} × {line.quantity}</span><b>{money(Number(line.product.selling_price)*line.quantity)}</b></div>)}</div>
+            <div className="receipt-total"><span>Amount to collect ({paymentMethod.toUpperCase()})</span><b>{money(amountDue)}</b></div>
+            <div className="import-actions">
+              <button className="outline-action" disabled={checkoutBusy} onClick={()=>setShowConfirmCheckout(false)}>Cancel</button>
+              <button className="save-product" disabled={checkoutBusy || !cart.length || health!=="Connected"} onClick={async()=>{
+                setCheckoutBusy(true);
+                try{
+                  const sale=await api.checkout({
+                    idempotency_key:checkoutKeyRef.current,
+                    payment_method:paymentMethod,
+                    discount:"0",
+                    items:cart.map(line=>({product_id:line.product.id,quantity:line.quantity}))
+                  });
+                  setLastSale(sale);setCart([]);setShowConfirmCheckout(false);
+                  checkoutKeyRef.current=crypto.randomUUID();
+                  await refresh();
+                }catch(e){setError(e instanceof Error ? e.message : "Checkout failed. Retry safely without double billing.");}
+                finally{setCheckoutBusy(false);}
+              }}>{checkoutBusy?"Processing payment…":"Confirm and record payment"}</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {refundCandidate && (
+        <div className="modal-backdrop" onClick={() => !refundBusy && setRefundCandidate(null)}>
+          <form className="modal receipt-modal" onClick={event=>event.stopPropagation()} onSubmit={async event=>{
+            event.preventDefault();setRefundBusy(true);
+            try{
+              await api.refund(refundCandidate.id,refundReason.trim());
+              setSales(await api.sales());setRefundCandidate(null);
+              await refresh();
+            }catch(e){setError(e instanceof Error ? e.message : "Refund could not be recorded");}
+            finally{setRefundBusy(false);}
+          }}>
+            <div className="modal-heading"><div><div className="section-kicker">REFUND · FULL SALE</div><h3>{refundCandidate.receipt_number}</h3></div><button type="button" className="modal-close" disabled={refundBusy} onClick={()=>setRefundCandidate(null)}><X size={18}/></button></div>
+            <p className="form-hint">This reverses the entire sale in reports and restores its stock. Return money to the customer separately; the app does not initiate bank or UPI refunds.</p>
+            <div className="receipt-total"><span>Refund amount</span><b>{money(Number(refundCandidate.grand_total))}</b></div>
+            <label>Reason for refund<input required minLength={3} maxLength={300} value={refundReason} onChange={e=>setRefundReason(e.target.value)} placeholder="e.g. Returned items"/></label>
+            <button type="submit" disabled={refundBusy||refundReason.trim().length<3} className="save-product">Confirm full refund and stock restore</button>
+          </form>
+        </div>
+      )}
+      {showHelp && (
+        <div className="modal-backdrop" onClick={()=>setShowHelp(false)}>
+          <section className="modal help-modal" onClick={event=>event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Help and voice setup">
+            <div className="modal-heading"><div><div className="section-kicker">QUICK START</div><h3>SmartVoice counter guide</h3></div><button className="modal-close" onClick={()=>setShowHelp(false)}><X size={18}/></button></div>
+            <div className="help-grid">
+              <p><b>Sale:</b> search products, scan a barcode or click tiles. Press Ctrl+K to focus search. Confirm the customer's actual payment at checkout.</p>
+              <p><b>Inventory:</b> use Edit for prices, Adjust for signed stock movements, or Delete to deactivate while keeping transaction history.</p>
+              <p><b>Voice:</b> click Voice Entry, speak, then Stop Recording. Edit the transcript if needed, match product names and explicitly approve items before billing.</p>
+              <p><b>Offline speech setup:</b> in the backend Python environment run <code>pip install -r requirements-voice.txt</code>, then <code>python -m scripts.setup_voice_model</code>. Downloading the model needs an internet connection once. Normal operation stays local.</p>
+              <p><b>Profit:</b> enter the cost price for each product. The app snapshots cost when a sale is made. Unknown historical costs keep gross-profit totals incomplete rather than presenting misleading numbers.</p>
+            </div>
+            <button className="save-product" onClick={()=>setShowHelp(false)}>Close guide</button>
+          </section>
+        </div>
+      )}
       {lastSale && (
         <div className="modal-backdrop">
           <section className="modal receipt-modal">
