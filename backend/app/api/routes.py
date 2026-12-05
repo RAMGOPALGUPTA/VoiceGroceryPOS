@@ -375,6 +375,8 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
             db.add(SaleItem(sale_id=sale.id, product_id=product.id, sku_snapshot=product.sku,
                 name_snapshot=product.name, unit_snapshot=product.sale_unit, quantity=quantity,
                 unit_price=product.selling_price, tax_rate=rate, line_subtotal=taxable,
+                unit_cost_snapshot=product.cost_price,
+                line_cost_snapshot=(_money(Decimal(product.cost_price) * quantity * Decimal(product.conversion_to_stock_unit)) if product.cost_price is not None else None),
                 line_tax=line_tax, line_total=line_total))
             product.stock_quantity = Decimal(product.stock_quantity) - stock_delta
             db.add(StockMovement(product_id=product.id, quantity_delta=-stock_delta,
@@ -416,10 +418,42 @@ def inventory_summary(db: Session = Depends(get_db)):
 
 @router.get("/reports/summary")
 def reports_summary(db: Session = Depends(get_db)):
-    today = _datetime.utcnow().date()
-    sales = db.scalars(select(Sale).where(Sale.status == "completed").order_by(Sale.created_at.desc())).all()
+    """Revenue is ex-tax sales; gross profit is ex-tax revenue minus recorded COGS.
+
+    Do not manufacture a cost for items with no purchase price or for historical
+    transactions predating cost snapshots. Report coverage explicitly.
+    """
+    today = _datetime.now().date()
+    sales = db.scalars(select(Sale).where(Sale.status == "completed").order_by(Sale.created_at.desc())).unique().all()
     today_sales = [s for s in sales if s.created_at.date() == today]
     products = db.scalars(select(Product).where(Product.is_active.is_(True))).all()
+
+    def totals(group):
+        recognized_sales = Decimal("0")
+        cogs = Decimal("0")
+        unknown_lines = 0
+        known_lines = 0
+        for sale in group:
+            recognized_sales += Decimal(sale.subtotal) - Decimal(sale.discount_total)
+            for item in sale.items:
+                if item.line_cost_snapshot is None:
+                    unknown_lines += 1
+                else:
+                    known_lines += 1
+                    cogs += Decimal(item.line_cost_snapshot)
+        gross_profit = _money(recognized_sales - cogs) if unknown_lines == 0 else None
+        return {
+            "net_sales_ex_tax": str(_money(recognized_sales)),
+            "cogs_recorded": str(_money(cogs)),
+            "gross_profit": str(gross_profit) if gross_profit is not None else None,
+            "gross_margin_percent": str(_money(gross_profit * 100 / recognized_sales)) if gross_profit is not None and recognized_sales > 0 else None,
+            "costed_lines": known_lines,
+            "uncosted_lines": unknown_lines,
+            "profit_complete": unknown_lines == 0,
+        }
+
+    today_totals = totals(today_sales)
+    all_totals = totals(sales)
     return {
         "today_sales_count": len(today_sales),
         "today_revenue": str(_money(sum((Decimal(s.grand_total) for s in today_sales), Decimal("0")))),
@@ -427,6 +461,11 @@ def reports_summary(db: Session = Depends(get_db)):
         "all_time_revenue": str(_money(sum((Decimal(s.grand_total) for s in sales), Decimal("0")))),
         "low_stock_count": sum(1 for p in products if Decimal(p.stock_quantity) <= Decimal(p.reorder_level)),
         "inventory_units": str(sum((Decimal(p.stock_quantity) for p in products), Decimal("0"))),
+        "today_financials": today_totals,
+        "all_time_financials": all_totals,
+        "inventory_cost_value": str(_money(sum((Decimal(p.stock_quantity) * Decimal(p.cost_price) for p in products if p.cost_price is not None), Decimal("0")))),
+        "products_missing_cost": sum(1 for p in products if p.cost_price is None),
+        "note": "Gross profit excludes operating expenses. Revenue excludes refunded sales; historical cost or items missing purchase price make profit incomplete.",
     }
 
 
