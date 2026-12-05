@@ -114,6 +114,12 @@ export const api = {
     ),
   products: () => request<Product[]>("/products"),
   voiceStatus: () => request<VoiceStatus>("/voice/status"),
+  interpretText: (transcript: string) => request<{
+    transcript: string;
+    items: {product_id:number; name:string; quantity:string; unit:string; selling_price:string; confidence:number; requires_confirmation:boolean}[];
+    unmatched_text: string;
+    confirmation_required: boolean;
+  }>("/voice/interpret", {method:"POST", body:JSON.stringify({transcript})}),
   transcribe: async (blob: Blob) => {
     const form = new FormData();
     form.append("file", blob, "voice.webm");
