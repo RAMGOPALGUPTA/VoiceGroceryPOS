@@ -28,8 +28,10 @@ try {
       "--collect-all", "ctranslate2",
       "--collect-all", "av",
       "--collect-all", "tokenizers",
+      "--collect-all", "tzdata",
       "--hidden-import", "pandas",
       "--hidden-import", "openpyxl",
+      "--hidden-import", "app.main",
       "--hidden-import", "app.models",
       "run_server.py"
     )
