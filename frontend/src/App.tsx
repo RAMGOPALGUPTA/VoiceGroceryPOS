@@ -110,15 +110,11 @@ export default function App() {
 
   async function refresh() {
     try {
-      const result = await Promise.all([
-        api.products(),
-        api.health(),
-        api.voiceStatus(),
-      ]);
-      setProducts(result[0]);
-      setHealth(result[1].database === "connected" ? "Connected" : "Degraded");
-      setVoiceReady(result[2].enabled);
+      const [productList, status] = await Promise.all([api.products(), api.health()]);
+      setProducts(productList);
+      setHealth(status.database === "connected" ? "Connected" : "Degraded");
       setError("");
+      void api.voiceStatus().then(value => setVoiceReady(value.enabled)).catch(() => setVoiceReady(false));
     } catch (e) {
       setHealth("Offline");
       setVoiceReady(false);
@@ -523,7 +519,7 @@ export default function App() {
               }}
             >
               <span>{checkoutBusy ? "Processing…" : "Take payment"}</span>
-              <b>{money(subtotal)}</b>
+              <b>{money(amountDue)}</b>
             </button>
             <div className="payment-method">
               <label>
@@ -656,26 +652,20 @@ export default function App() {
               </div>
             )}
             {page === "reports" && reports && (
-              <div className="module-stats">
-                <div>
-                  <small>TODAY'S REVENUE</small>
-                  <b>{money(Number(reports.today_revenue))}</b>
-                  <span>{reports.today_sales_count} transactions</span>
+              <>
+                <div className="module-stats financial-grid">
+                  <div><small>TODAY'S RECEIPTS (INCLUDING TAX)</small><b>{money(Number(reports.today_revenue))}</b><span>{reports.today_sales_count} completed transactions</span></div>
+                  <div><small>TODAY'S GROSS PROFIT</small><b>{reports.today_financials.gross_profit === null ? "Incomplete" : money(Number(reports.today_financials.gross_profit))}</b><span>{reports.today_financials.gross_margin_percent === null ? "Cost data needed" : reports.today_financials.gross_margin_percent + "% margin"}</span></div>
+                  <div><small>ALL-TIME GROSS PROFIT</small><b>{reports.all_time_financials.gross_profit === null ? "Incomplete" : money(Number(reports.all_time_financials.gross_profit))}</b><span>{reports.all_time_financials.uncosted_lines} sales lines without cost</span></div>
+                  <div><small>COST OF GOODS SOLD</small><b>{money(Number(reports.all_time_financials.cogs_recorded))}</b><span>Recorded known purchase costs</span></div>
+                  <div><small>NET SALES EXCLUDING TAX</small><b>{money(Number(reports.all_time_financials.net_sales_ex_tax))}</b><span>{reports.all_time_sales_count} completed sales</span></div>
+                  <div><small>INVENTORY PURCHASE VALUE</small><b>{money(Number(reports.inventory_cost_value))}</b><span>{reports.products_missing_cost} products missing purchase cost</span></div>
+                  <div><small>LOW STOCK</small><b>{reports.low_stock_count}</b></div>
+                  <div><small>STOCK UNITS (MIXED)</small><b>{reports.inventory_units}</b><span>Combined units shown for reference only</span></div>
                 </div>
-                <div>
-                  <small>ALL-TIME REVENUE</small>
-                  <b>{money(Number(reports.all_time_revenue))}</b>
-                  <span>{reports.all_time_sales_count} transactions</span>
-                </div>
-                <div>
-                  <small>LOW STOCK</small>
-                  <b>{reports.low_stock_count}</b>
-                </div>
-                <div>
-                  <small>INVENTORY UNITS</small>
-                  <b>{reports.inventory_units}</b>
-                </div>
-              </div>
+                <p className="form-hint report-note">{reports.note}</p>
+                {!reports.all_time_financials.profit_complete && <p className="form-hint report-caution">Some purchase costs are missing. Gross profit is intentionally not displayed as an accurate total until all sales lines have cost snapshots.</p>}
+              </>
             )}
           </section>
         )}
