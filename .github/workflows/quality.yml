@@ -64,7 +64,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $model = (Resolve-Path "backend/models/faster-whisper-small").Path
           $env:VOICE_MODEL_PATH = $model
-          $db = (Join-Path $env:RUNNER_TEMP "voicepos-smoke.db").Replace("\\", "/")
+          $db = (Join-Path $env:RUNNER_TEMP "voicepos-smoke.db").Replace([char]92, [char]47)
           $env:DATABASE_URL = "sqlite:///$db"
           $executable = (Resolve-Path "backend/dist/voicegrocery-backend.exe").Path
           $backendDir = (Resolve-Path "backend").Path
