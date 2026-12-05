@@ -7,10 +7,10 @@ from app.database.session import engine
 
 app = FastAPI(title=settings.app_name, version='0.1.0', description='Offline grocery POS backend')
 # The Electron renderer runs on a different local origin in development and
-# file:// in packaged builds. No cookies or credentials are used by this API.
+# smartvoice://app in packaged builds. Other browser origins are not trusted.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "smartvoice://app"],
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
     allow_credentials=False,
