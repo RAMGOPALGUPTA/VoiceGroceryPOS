@@ -58,6 +58,33 @@ jobs:
         run: |
           npm install
           npm run desktop:package
+      - name: Smoke test packaged backend and voice readiness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $model = (Resolve-Path "backend/models/faster-whisper-small").Path
+          $env:VOICE_MODEL_PATH = $model
+          $db = (Join-Path $env:RUNNER_TEMP "voicepos-smoke.db").Replace("\\", "/")
+          $env:DATABASE_URL = "sqlite:///$db"
+          $executable = (Resolve-Path "backend/dist/voicegrocery-backend.exe").Path
+          $backendDir = (Resolve-Path "backend").Path
+          $process = Start-Process -FilePath $executable -WorkingDirectory $backendDir -PassThru -NoNewWindow
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 100; $i++) {
+              if ($process.HasExited) { throw "Packaged backend exited during startup with code $($process.ExitCode)" }
+              try {
+                $health = Invoke-RestMethod "http://127.0.0.1:8000/health" -TimeoutSec 2
+                if ($health.database -eq "connected") { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (!$ready) { throw "Packaged backend health check never became ready." }
+            $voice = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/voice/status" -TimeoutSec 10
+            if (!$voice.enabled) { throw "Bundled offline ASR is not ready: $($voice.message)" }
+            Write-Host "Packaged backend and offline model readiness verified."
+          } finally {
+            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: VoiceGroceryPOS-Windows-Installer
