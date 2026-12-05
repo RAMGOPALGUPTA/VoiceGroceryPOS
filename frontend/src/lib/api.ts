@@ -69,6 +69,7 @@ export type ReportSummary = {
   products_missing_cost:number;
   note:string;
 };
+export type DailySales = {date:string;sales_count:number;receipts:string;net_sales_ex_tax:string;recorded_cogs:string;gross_profit:string|null;missing_cost_lines:number};
 export type VoiceStatus = {
   enabled: boolean;
   package_available: boolean;
@@ -185,6 +186,7 @@ export const api = {
     }),
   inventory: () => request<StockSummary>("/inventory/summary"),
   reports: () => request<ReportSummary>("/reports/summary"),
+  dailyReports: (days=14) => request<DailySales[]>(`/reports/daily?days=${days}`),
   updateProduct: (
     id: number,
     patch: Partial<
