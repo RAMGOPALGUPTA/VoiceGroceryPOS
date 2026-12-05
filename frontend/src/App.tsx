@@ -71,6 +71,9 @@ export default function App() {
   const [recording, setRecording] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceReady, setVoiceReady] = useState(false);
+  const [voiceEditable, setVoiceEditable] = useState("");
+  const [voiceHelp, setVoiceHelp] = useState("");
+  const [voiceMatchBusy, setVoiceMatchBusy] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const audioChunks = useRef<Blob[]>([]);
   const [voiceResult, setVoiceResult] = useState<{
@@ -690,6 +693,12 @@ export default function App() {
         }
         disabled={voiceBusy || health !== "Connected"}
         onClick={async () => {
+          if (!recording && !voiceReady) {
+            setVoiceResult({transcript:"",items:[],unmatched_text:""});
+            setVoiceEditable("");
+            setVoiceHelp("Offline speech is not installed or not ready on this device. Voice requires the local multilingual model. You can still test the text-to-bill parser below.");
+            return;
+          }
           if (recording) {
             recorderRef.current?.stop();
             setRecording(false);
@@ -746,16 +755,17 @@ export default function App() {
               try {
                 const result = await api.transcribe(audio);
                 setVoiceResult(result);
+                setVoiceEditable(result.transcript);
+                setVoiceHelp(result.transcript ? "Speech converted locally. Check the recognised text and suggested quantities before adding to the bill." : "No voice was detected. Try speaking closer to the microphone or enter the transcript manually.");
                 if (!result.transcript.trim())
                   setError(
                     "No speech was detected. Try speaking closer to the microphone.",
                   );
               } catch (error) {
-                setError(
-                  error instanceof Error
-                    ? error.message
-                    : "Voice processing failed",
-                );
+                setError(error instanceof Error ? error.message : "Voice processing failed");
+                setVoiceResult({transcript:"",items:[],unmatched_text:""});
+                setVoiceEditable("");
+                setVoiceHelp("Local transcription failed. " + (error instanceof Error ? error.message : "Check the microphone and model installation.") + " You can still enter a spoken phrase manually below.");
               } finally {
                 setVoiceBusy(false);
               }
@@ -837,45 +847,64 @@ export default function App() {
       )}
       {voiceResult && (
         <div className="modal-backdrop">
-          <section className="modal receipt-modal voice-review-modal">
+          <section className="modal receipt-modal voice-review-modal" role="dialog" aria-modal="true" aria-label="Review voice order">
             <div className="modal-heading">
-              <div><div className="section-kicker">VOICE DRAFT · REVIEW REQUIRED</div><h3>Speech recognised</h3></div>
-              <button className="modal-close" onClick={() => setVoiceResult(null)}><X size={18}/></button>
+              <div><div className="section-kicker">VOICE TO BILL · OPERATOR REVIEW</div><h3>Review the spoken order</h3></div>
+              <button className="modal-close" onClick={() => {setVoiceResult(null);setVoiceHelp("");}} aria-label="Close voice order"><X size={18}/></button>
             </div>
-            <div className="voice-transcript-label">TRANSCRIBED TEXT</div>
-            <div className="voice-transcript">{voiceResult.transcript || "No speech detected. Try again, speaking clearly near the microphone."}</div>
-            <div className="voice-transcript-label">MATCHED PRODUCTS · CHECK BEFORE ADDING</div>
+            <div className="voice-steps">
+              <span>01 · RECORD</span><span>02 · CORRECT TEXT</span><span>03 · CONFIRM CART</span>
+            </div>
+            {voiceHelp && <div className="voice-help-text">{voiceHelp}</div>}
+            <label className="voice-transcript-label" htmlFor="voice-transcript-input">WHAT THE SYSTEM HEARD · EDIT IF NEEDED</label>
+            <textarea
+              id="voice-transcript-input"
+              className="voice-transcript-input"
+              rows={3}
+              value={voiceEditable}
+              onChange={event=>setVoiceEditable(event.target.value)}
+              placeholder="Example: do kilo chawal, ek packet namak, teen sabun"
+            />
+            <button className="outline-action voice-match-action" disabled={voiceMatchBusy || !voiceEditable.trim()} onClick={async()=>{
+              setVoiceMatchBusy(true);
+              try {const match=await api.interpretText(voiceEditable.trim());setVoiceResult(match);setVoiceHelp(match.items.length ? "Check names and quantities below. Nothing is added until you confirm." : "No match found. Check spelling, quantities or product aliases.");setError("");}
+              catch(e){setVoiceHelp(e instanceof Error ? e.message : "Cannot match transcript");}
+              finally {setVoiceMatchBusy(false);}
+            }}>{voiceMatchBusy ? "Matching products…" : "Match transcript with inventory"}</button>
+            <div className="voice-transcript-label">MATCHED PRODUCTS · {voiceResult.items.length} FOUND</div>
             {voiceResult.items.length ? (
               <div className="receipt-lines">
                 {voiceResult.items.map((item,index) => (
-                  <div key={index}>
-                    <span>{item.name} · {item.quantity} {item.unit}</span>
+                  <div key={item.product_id+"-"+index}>
+                    <span><b>{item.name}</b><small>{item.quantity} {item.unit} · {money(Number(item.selling_price))} per {item.unit}</small></span>
                     <b>{money(Number(item.selling_price)*Number(item.quantity))}</b>
-                    <button className="outline-action" onClick={() => {
+                    <button className="outline-action" onClick={()=>{
                       const p=products.find(x=>x.id===item.product_id);
-                      if(p) setCart(current=>{const found=current.find(line=>line.product.id===p.id);return found?current.map(line=>line.product.id===p.id?{...line,quantity:line.quantity+Number(item.quantity)}:line):[...current,{product:p,quantity:Number(item.quantity)}];});
+                      if(!p)return;
+                      setCart(current=>{const found=current.find(line=>line.product.id===p.id);return found?current.map(line=>line.product.id===p.id?{...line,quantity:line.quantity+Number(item.quantity)}:line):[...current,{product:p,quantity:Number(item.quantity)}];});
+                      setVoiceResult(current=>current?{...current,items:current.items.filter((_,position)=>position!==index)}:current);
                     }}>Add</button>
                   </div>
                 ))}
               </div>
-            ) : <p className="form-hint">No catalogue item matched this sentence. Add a local-language alias to the product or try saying its catalogue name.</p>}
-            {voiceResult.unmatched_text && <p className="form-hint">Not matched: {voiceResult.unmatched_text}</p>}
+            ) : <p className="form-hint">No recognised product lines yet. Edit or enter a sentence above and select “Match transcript”.</p>}
+            {voiceResult.unmatched_text && <p className="form-hint">Unresolved speech: {voiceResult.unmatched_text}. Confirm manually; never charge for uncertain products.</p>}
             <div className="import-actions">
-              <button className="outline-action" onClick={() => setVoiceResult(null)}>Close</button>
-              <button className="save-product" disabled={!voiceResult.items.length} onClick={() => {
-                setCart(current => {
-                  const next=[...current];
+              <button className="outline-action" onClick={()=>{setVoiceResult(null);setVoiceHelp("");}}>Close</button>
+              <button className="save-product" disabled={!voiceResult.items.length} onClick={()=>{
+                setCart(current=>{
+                  const next=current.map(line=>({...line}));
                   for(const item of voiceResult.items){
-                    const product=products.find(p=>p.id===item.product_id);
-                    if(!product) continue;
-                    const found=next.find(line=>line.product.id===product.id);
-                    if(found) found.quantity+=Number(item.quantity);
-                    else next.push({product,quantity:Number(item.quantity)});
+                    const p=products.find(product=>product.id===item.product_id);
+                    if(!p)continue;
+                    const found=next.find(line=>line.product.id===p.id);
+                    if(found)found.quantity+=Number(item.quantity);
+                    else next.push({product:p,quantity:Number(item.quantity)});
                   }
                   return next;
                 });
-                setVoiceResult(null);
-              }}>Add matched items to checkout</button>
+                setVoiceResult(null);setVoiceHelp("");setPage("sale");
+              }}>Add all reviewed items to bill</button>
             </div>
           </section>
         </div>
