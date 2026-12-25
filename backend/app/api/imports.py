@@ -3,7 +3,6 @@ import io
 import json
 import re
 import uuid
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -11,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now
 from app.database.session import get_db
 from app.models import (
     Product,
@@ -54,7 +54,7 @@ def _import_decimal(value, field):
 @router.post("/inventory/import/preview")
 async def inventory_import_preview(file: UploadFile = File(...), db: Session = Depends(get_db)):
     filename = file.filename or "inventory.csv"
-    content = await file.read()
+    content = await file.read(10 * 1024 * 1024 + 1)
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Import file must be 10 MB or smaller")
     suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
@@ -225,7 +225,7 @@ def inventory_import_commit(
                         )
                     )
         batch.status = "committed"
-        batch.committed_at = datetime.utcnow()
+        batch.committed_at = utc_now()
         db.commit()
     except IntegrityError as exc:
         db.rollback()

@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -8,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now
 from app.database.session import get_db
 from app.models import (
     Payment,
@@ -34,7 +34,6 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
         quantities[line.product_id] = (
             quantities.get(line.product_id, Decimal("0")) + line.quantity
         )
-    products = {}
     subtotal = Decimal("0")
     calculated = []
     try:
@@ -53,16 +52,16 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
                 )
             line_subtotal = money(Decimal(product.selling_price) * quantity)
             subtotal += line_subtotal
-            products[product_id] = product
             calculated.append((product, quantity, stock_delta, line_subtotal))
         subtotal = money(subtotal)
         if payload.discount > subtotal:
             raise HTTPException(status_code=422, detail="Discount cannot exceed subtotal")
         # Allocate the discount proportionally to line bases, then calculate tax.
-        remaining_discount = payload.discount
+        allocated = Decimal("0")
+        running_base = Decimal("0")
         tax_total = Decimal("0")
         sale = Sale(
-            receipt_number=f"SV-{datetime.utcnow():%Y%m%d}-{uuid.uuid4().hex[:8].upper()}",
+            receipt_number=f"SV-{utc_now():%Y%m%d}-{uuid.uuid4().hex[:8].upper()}",
             idempotency_key=payload.idempotency_key,
             status="completed",
             subtotal=subtotal,
@@ -73,15 +72,16 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
         )
         db.add(sale)
         db.flush()
-        for index, (product, quantity, stock_delta, line_subtotal) in enumerate(calculated):
-            if index == len(calculated) - 1:
-                line_discount = remaining_discount
-            elif subtotal:
-                line_discount = money(payload.discount * line_subtotal / subtotal)
-                remaining_discount -= line_discount
-            else:
-                line_discount = Decimal("0")
-            taxable = max(Decimal("0"), line_subtotal - line_discount)
+        for product, quantity, stock_delta, line_subtotal in calculated:
+            # Round cumulative allocations so many small lines cannot produce
+            # a negative final discount or a mismatch with the receipt total.
+            running_base += line_subtotal
+            target = (
+                money(payload.discount * running_base / subtotal) if subtotal else Decimal("0")
+            )
+            line_discount = target - allocated
+            allocated = target
+            taxable = line_subtotal - line_discount
             rate = Decimal(product.tax_rate or 0)
             line_tax = money(taxable * rate / Decimal("100"))
             line_total = taxable + line_tax

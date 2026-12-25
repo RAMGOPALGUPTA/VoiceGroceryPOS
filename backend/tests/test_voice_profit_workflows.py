@@ -152,3 +152,16 @@ def test_whisper_english_quantity_with_of():
         "Please add 2 kg of rice and 3 packets of sugar to my shopping cart.", products, []
     )
     assert [item["quantity"] for item in result["items"]] == ["2", "3"]
+
+
+def test_suffix_quantities_do_not_leak_to_next_product():
+    from types import SimpleNamespace
+
+    from app.services.voice_nlu import interpret
+
+    products = [
+        SimpleNamespace(id=i, name=name, sku=name, brand=None, sale_unit="kg", selling_price=20)
+        for i, name in enumerate(["rice", "sugar"])
+    ]
+    result = interpret("rice two kilograms and sugar 500g", products, [])
+    assert [item["quantity"] for item in result["items"]] == ["2", "0.5"]

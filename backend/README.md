@@ -1,14 +1,17 @@
-## Backend setup (Windows PowerShell)
+# Local API on Windows
+
+From the repository root in PowerShell, use Python 3.12. Keep the virtual
+environment inside backend. Run the model setup once with internet access.
 
 ```powershell
-cd backend
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-Copy-Item .env.example .env
+Set-Location backend
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-voice.txt
+.\.venv\Scripts\python.exe -m scripts.setup_voice_model
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run API: `uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`
-
-Open http://127.0.0.1:8000/docs. The M1 backend currently exposes health and basic product list/create/read endpoints. Database migration and seed scripts are next; no voice or checkout logic is implemented yet.
+Startup performs migrations before serving requests. Keep lifespan enabled.
+Check [health](http://127.0.0.1:8000/health) and the
+[API reference](http://127.0.0.1:8000/docs). The model loads on the first
+recording. For manual billing only, omit requirements-voice.txt and model setup.

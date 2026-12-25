@@ -23,7 +23,7 @@ def test_audio_reaches_inference_as_pcm(tmp_path, monkeypatch, kind):
     else:
         with av.open(str(path), "w") as container:
             track = container.add_stream("libopus", rate=rate)
-            track.layout = "stereo"
+            track.codec_context.layout = "stereo"
             frame = av.AudioFrame.from_ndarray(
                 np.stack([tone, tone]), format="s16p", layout="stereo"
             )

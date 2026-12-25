@@ -2,7 +2,12 @@
 
 Offline-first, voice-assisted grocery billing and inventory management for a single Windows counter.
 
-> **Status:** Active development. Product catalogue, inventory import, sales/payment persistence, checkout API, stock/sales/report screens, and an optional local speech-recognition adapter are implemented. Voice-model installation, thermal printer validation, refund workflow, Windows packaging, and full end-to-end verification remain in progress.
+[Quality checks and Windows builds](https://github.com/RAMGOPALGUPTA/VoiceGroceryPOS/actions/workflows/quality.yml) · [API setup](backend/README.md) · [Desktop setup](frontend/README.md) · [Offline voice](docs/VOICE_PIPELINE.md)
+
+The desktop app supports manual and voice-assisted checkout, spreadsheet
+imports, receipts, full refunds, stock tracking and gross profit reporting.
+The Windows build bundles the offline model. Validate shop speech and printer
+output before live use.
 
 ## Overview
 
@@ -52,7 +57,8 @@ The first release is a controlled pilot using 10–15 illustrative sample produc
 | Packaging | PyInstaller + Electron Builder | Offline Windows installer |
 | Version control | Git + GitHub | Source control and collaboration |
 
-**ASR model is not locked yet.** The selected model must be benchmarked on the actual target PC for Punjabi/Hindi/English code-mixing, word error rate, product-name accuracy, quantity accuracy, latency, CPU/RAM use, offline runtime, installer size, and redistribution license. Do not assume a model is accurate or deployable before testing.
+The current model is multilingual Whisper Small running through faster-whisper.
+Benchmark on the store PC before changing model size or compute settings.
 
 ## Architecture
 
@@ -166,83 +172,22 @@ Initial supported intents: add item, remove item, change quantity, clear cart (w
 - Enable SQLite foreign keys and use explicit transaction boundaries.
 - Back up before imports and schema migrations; test restore.
 
-## API outline
+## API and repository layout
 
-Versioned base path: `/api/v1`; local base URL uses loopback.
+Check the [live route reference](http://127.0.0.1:8000/docs) while the API
+is running. Health is served at /health. Other routes use /api/v1.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Backend/database/model readiness |
-| POST | `/voice/transcribe` | Audio to transcript |
-| POST | `/voice/parse` | Transcript to structured intents |
-| POST | `/voice/process` | Full local voice pipeline |
-| GET/POST | `/products` | List/create products |
-| GET/PATCH | `/products/{id}` | Read/update product |
-| GET | `/products/search` | Catalog search |
-| POST | `/products/{id}/aliases` | Add spoken alias |
-| GET | `/inventory` | Stock listing |
-| POST | `/inventory/import/preview` | Validate spreadsheet |
-| POST | `/inventory/import/commit` | Commit approved import |
-| POST | `/inventory/adjustments` | Manual stock adjustment |
-| POST | `/cart/resolve` | Match parsed items |
-| POST | `/sales/preview` | Validate and calculate bill preview |
-| POST | `/sales/confirm` | Atomic sale commit |
-| GET | `/sales` | Sales history |
-| GET | `/sales/{id}` | Invoice details |
-| POST | `/printing/jobs` | Queue/retry committed receipt |
-| GET | `/printing/jobs/{id}` | Print job status |
-| GET | `/reports/daily` | Daily sales |
-| GET/PATCH | `/settings` | Local settings |
+| Area | Routes |
+|---|---|
+| Voice | GET /voice/status, POST /voice/transcribe, POST /voice/interpret |
+| Products | GET or POST /products, PATCH or DELETE /products/{id} |
+| Inventory | GET /inventory/summary, GET /inventory/movements |
+| Import | POST /inventory/import/preview, POST /inventory/import/{import_id}/commit |
+| Billing | POST /sales/checkout, GET /sales, POST /sales/{id}/refund |
+| Reports | GET /reports/summary, GET /reports/daily |
 
-API must never trust client prices or totals. Confirmation must reload prices and stock, recalculate, and use an idempotency key. Preview does not reserve stock.
-
-## Proposed repository structure
-
-```text
-VoiceGroceryPOS/
-├── README.md
-├── .gitignore
-├── .editorconfig
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE_SCHEMA.md
-│   ├── API_SPECIFICATION.md
-│   ├── VOICE_PIPELINE.md
-│   ├── INVENTORY_IMPORT.md
-│   ├── PRINTING.md
-│   ├── SECURITY_AND_PRIVACY.md
-│   ├── TESTING_STRATEGY.md
-│   ├── DEPLOYMENT.md
-│   ├── ROADMAP.md
-│   └── DECISIONS.md
-├── frontend/
-│   ├── electron/
-│   └── src/
-│       ├── components/
-│       ├── pages/
-│       ├── services/
-│       └── hooks/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── database/
-│   │   ├── schemas/
-│   │   ├── speech/
-│   │   ├── nlp/
-│   │   ├── matching/
-│   │   ├── inventory/
-│   │   ├── billing/
-│   │   ├── printing/
-│   │   └── services/
-│   └── tests/
-├── sample_data/
-├── models/
-├── scripts/
-└── .github/workflows/
-```
-
-Directories are planned and will be added as implementation begins.
+See [architecture](docs/ARCHITECTURE.md) for the React components, Electron
+processes, routers, services and database migration layout.
 
 ## Development roadmap
 
@@ -295,14 +240,11 @@ ASR word error rate, end-to-end latency, RAM, CPU, speaker variation, and shop n
 - Customer should not need Python, Node.js, VS Code, or internet for normal use.
 - Test on a clean Windows PC with no developer tools installed.
 
-## Development requirements
+## Development
 
-- Windows 10/11 64-bit.
-- Python 3.11+ (pin exact validated version).
-- Node.js LTS (pin exact major).
-- Git and VS Code.
-
-Implementation commands and runtime files will be added in M1. Keep frontend/backend environments separate.
+Use Python 3.12, Node 22 and Git. Follow the [backend guide](backend/README.md)
+and [frontend guide](frontend/README.md). See [contributing](docs/CONTRIBUTING.md)
+for formatting and test commands.
 
 ## Documentation
 
@@ -318,36 +260,11 @@ Implementation commands and runtime files will be added in M1. Keep frontend/bac
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture decisions](docs/DECISIONS.md)
 
-## Current status
+## Pilot limitations
 
-- [x] Requirements and scope documented
-- [x] Proposed architecture and stack documented
-- [x] Logical database and API contracts documented
-- [x] Pilot plan and acceptance targets documented
-- [x] Initial Electron + React application scaffold
-- [x] Product catalogue CRUD/search and stock movement API
-- [ ] Sample inventory workbook and validated Excel import
-- [ ] Manual billing
-- [ ] Offline voice pipeline
-- [ ] Printer validation
-- [ ] Windows installer
-
-**Current implementation:** The repository now contains the M1 backend foundation, initial Electron/React workspace, product catalogue endpoints, category endpoints, aliases, and a stock movement ledger with manual adjustment validation. The implementation has not yet been executed on a Windows machine. Checkout, Excel import, voice processing, printer integration, and installer packaging remain in progress.
-
-
-## Implemented operational modules
-
-- Transactional checkout with server-side price/stock validation, idempotency keys, sale snapshots, payment records, and stock ledger deduction.
-- Full-sale refund recording with idempotency protection and stock restoration; money movement is still performed manually through the payment provider.
-- Stock summary, sales history, and operational report summary endpoints and initial desktop screens.
-- Receipt confirmation and system print dialog output (physical thermal printer compatibility is not yet validated).
-- Push-to-talk microphone capture, local transcription API adapter, and cashier-confirmed product suggestions.
-- Optional ASR dependency: install `backend/requirements-voice.txt`, then place a compatible faster-whisper model in `backend/models/faster-whisper-small` (or configure `VOICE_MODEL_PATH`). Model files are not bundled and are never downloaded automatically by the application.
-- Run `alembic upgrade head` after pulling to create the sales/payment tables.
-
-## Current limitations
-
-- Speech transcription requires the optional dependency, local model files, and a working FFmpeg installation for browser-recorded WebM audio. Punjabi/Hindi/English code-switching accuracy must be evaluated with real counter speech before production use.
-- The current speech parser is conservative and requires cashier confirmation; it is not an unattended checkout system.
-- Receipt printing currently uses the Windows/browser print dialog. Direct RP3160 Gold thermal-printer integration and paper-width calibration still require hardware validation.
-- Refunds, split tender, detailed profit reporting, automated backups, and the signed Windows installer remain future implementation work.
+- Review speech suggestions and quantities before billing. Shop noise,
+  regional accents and code-switching need evaluation on the target laptop.
+- Payments and refunds are recorded locally. The cashier handles money transfers.
+- The print dialog requires a working printer driver. Verify paper width and
+  alignment with the actual thermal printer.
+- The installer is unsigned. Back up the shop database before updating.

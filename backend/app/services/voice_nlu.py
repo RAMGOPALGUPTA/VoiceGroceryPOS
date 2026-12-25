@@ -100,6 +100,7 @@ UNITS = {
     "kilo": "kg",
     "kilos": "kg",
     "kilogram": "kg",
+    "kilograms": "kg",
     "किलो": "kg",
     "ਕਿਲੋ": "kg",
     "g": "g",
@@ -110,6 +111,7 @@ UNITS = {
     "litre": "litre",
     "liter": "litre",
     "litres": "litre",
+    "liters": "litre",
     "ltr": "litre",
     "l": "litre",
     "लीटर": "litre",
@@ -117,7 +119,7 @@ UNITS = {
     "ml": "ml",
     "millilitre": "ml",
     "मिलीलीटर": "ml",
-    "ਮਿ.ਲੀ.": "ml",
+    "ਮਿਲੀਲੀਟਰ": "ml",
     "piece": "piece",
     "pieces": "piece",
     "pcs": "piece",
@@ -137,12 +139,15 @@ MAX_ITEMS = 40
 
 def normalize(value: str) -> str:
     value = unicodedata.normalize("NFKC", value).casefold()
+    value = value.replace("ਮਿ.ਲੀ.", "ml")
     # Vowel signs and other combining marks carry meaning in both scripts.
     value = "".join(
         c if c.isalnum() or unicodedata.category(c).startswith("M") or c in "_./-" else " "
         for c in value
     )
     value = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", value)
+    # Whisper may join numbers to units, e.g. 500g. Preserve other SKU digits.
+    value = re.sub(r"(\d)(kg|ml|g|l|किलो|ग्राम|ਕਿਲੋ|ਗ੍ਰਾਮ)(?=\s|$)", r"\1 \2", value)
     return re.sub(r"\s+", " ", value).strip()
 
 
@@ -251,6 +256,10 @@ def interpret(transcript: str, products, aliases):
         next_start = matched[index + 1][0] if index + 1 < len(matched) else len(text)
         before = text[prev_end:start].strip()
         after = text[end:next_start].strip()
+        # A trailing conjunction separates the previous product's suffix
+        # from this product, e.g. "rice two kilos and sugar three kilos".
+        if before.split() and before.split()[-1] in {"and", "aur", "और", "ਅਤੇ", "ਤੇ"}:
+            before = ""
         prefix = quantity_and_unit(before, from_end=True)
         suffix = quantity_and_unit(after, from_end=False) if not prefix else None
         quantity, spoken_unit = prefix or suffix or (Decimal("1"), None)

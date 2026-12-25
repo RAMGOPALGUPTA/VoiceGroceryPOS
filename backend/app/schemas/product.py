@@ -53,12 +53,19 @@ class ProductRead(ProductCreate):
 
 
 class StockAdjustment(BaseModel):
-    quantity_delta: Decimal = Field(ne=0, max_digits=14, decimal_places=3)
+    quantity_delta: Decimal = Field(max_digits=14, decimal_places=3)
     note: str = Field(min_length=1, max_length=500)
     movement_type: str = Field(
         default="manual_adjustment",
         pattern="^(manual_adjustment|opening_stock|purchase|damage|correction)$",
     )
+
+    @field_validator("quantity_delta")
+    @classmethod
+    def require_change(cls, value: Decimal) -> Decimal:
+        if value == 0:
+            raise ValueError("Stock adjustment must be nonzero")
+        return value
 
 
 class StockMovementRead(BaseModel):

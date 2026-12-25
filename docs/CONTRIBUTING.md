@@ -45,7 +45,4 @@ From frontend run `npm ci`, then `npm run format`, `npm run format:check`
 and `npm run build`. Commit package-lock.json with dependency changes.
 
 From backend install requirements-dev.txt and run `ruff format .` and
-`ruff check .`. Use a disposable SQLite database for tests. In PowerShell
-set `$env:DATABASE_URL = "sqlite:///./test-$([guid]::NewGuid()).db"` in a
-fresh terminal, then run `python -m alembic upgrade head` and
-`python -m pytest -q`. Close the test terminal before starting the shop API.
+`ruff check .`. Run `python -m pytest -q`. Tests automatically use a temporary database.

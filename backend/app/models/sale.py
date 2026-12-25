@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import DateTime, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.clock import utc_now
 from app.database.base import Base
 
 
@@ -18,7 +19,7 @@ class Sale(Base):
     discount_total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"))
     grand_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     payment_method: Mapped[str] = mapped_column(String(24))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
     items: Mapped[list["SaleItem"]] = relationship(
         back_populates="sale", cascade="all, delete-orphan"
     )
@@ -53,5 +54,5 @@ class Payment(Base):
     method: Mapped[str] = mapped_column(String(24))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     sale: Mapped[Sale] = relationship(back_populates="payments")

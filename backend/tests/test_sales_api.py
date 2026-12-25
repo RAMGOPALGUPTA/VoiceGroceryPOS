@@ -123,3 +123,35 @@ def test_voice_interpret_matches_alias_and_quantity():
     match = next(item for item in response.json()["items"] if item["product_id"] == product_id)
     assert match["quantity"] == "2"
     assert match["requires_confirmation"] is True
+
+
+def test_small_discount_allocations_match_payment():
+    from decimal import Decimal
+
+    ids = []
+    for _ in range(4):
+        result = client.post(
+            "/api/v1/products",
+            json={
+                "sku": uuid.uuid4().hex,
+                "name": "Discount sample",
+                "selling_price": "0.01",
+                "stock_quantity": "1",
+                "stock_unit": "piece",
+                "sale_unit": "piece",
+            },
+        )
+        ids.append(result.json()["id"])
+    result = client.post(
+        "/api/v1/sales/checkout",
+        json={
+            "idempotency_key": uuid.uuid4().hex,
+            "payment_method": "cash",
+            "discount": "0.02",
+            "items": [{"product_id": pid, "quantity": 1} for pid in ids],
+        },
+    )
+    assert result.status_code == 201
+    totals = [Decimal(x["line_total"]) for x in result.json()["items"]]
+    assert max(totals) <= Decimal("0.01")
+    assert sum(totals) == Decimal("0.02")
