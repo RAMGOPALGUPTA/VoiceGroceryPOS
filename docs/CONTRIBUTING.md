@@ -38,3 +38,14 @@ Read README.md and the relevant design documents. The repository currently conta
 - Offline behavior considered.
 - Error and rollback behavior documented.
 - User-facing docs updated.
+
+## Formatting and checks
+
+From frontend run `npm ci`, then `npm run format`, `npm run format:check`
+and `npm run build`. Commit package-lock.json with dependency changes.
+
+From backend install requirements-dev.txt and run `ruff format .` and
+`ruff check .`. Use a disposable SQLite database for tests. In PowerShell
+set `$env:DATABASE_URL = "sqlite:///./test-$([guid]::NewGuid()).db"` in a
+fresh terminal, then run `python -m alembic upgrade head` and
+`python -m pytest -q`. Close the test terminal before starting the shop API.

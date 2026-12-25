@@ -52,3 +52,18 @@ Printing is post-commit. Printer error changes print job status only.
 ## Offline and customer-data boundary
 
 All normal workflows are local. Bind API to 127.0.0.1. Customer mutable data is outside install directory, for example under %ProgramData%\VoiceGroceryPOS. Sample data is development-only.
+
+## Source layout
+
+- Frontend App.tsx composes the register. Components own individual screens
+  and dialogs. Hooks handle catalog loading, cart state, navigation, inventory
+  editing and microphone capture. Shared API types and catalog calculations
+  live in src/lib. The order of imports in styles.css preserves the cascade.
+- Electron main.cjs owns the window and trusted origin. backend.cjs starts
+  the local service, waits for readiness and stops the child it owns.
+- FastAPI lifespan calls database/migrate.py before accepting requests.
+  api/routes.py mounts separate product, inventory, import, sale, reporting
+  and voice routers. Each module owns its endpoint handlers.
+- services/audio.py converts input to mono 16 kHz float samples before
+  services/voice.py invokes local Whisper. services/voice_nlu.py resolves
+  quantities and aliases. The cashier reviews suggestions before checkout.

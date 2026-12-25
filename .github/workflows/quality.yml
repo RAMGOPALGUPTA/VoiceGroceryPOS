@@ -2,7 +2,11 @@ name: quality-checks
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
+
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -14,37 +18,56 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - run: ruff format --check .
+      - run: ruff check .
       - run: alembic upgrade head
-      - run: pytest -q
+      - run: python -m pytest -q
+      - name: Create a synthetic grocery order in the browser recording format
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          ffmpeg -loglevel error -f lavfi \
+            -i "flite=text='Please add two kilograms of rice and three packets of sugar to my shopping cart':voice=slt" \
+            -ar 48000 -c:a libopus spoken.webm
+      - uses: actions/upload-artifact@v6
+        with:
+          name: test-audio
+          path: backend/spoken.webm
+          retention-days: 1
+          overwrite: true
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - run: npm install
+      - run: npm ci --ignore-scripts
+      - run: npm run format:check
       - run: npm run build
-      - run: node --check electron/main.cjs
+      - run: node --check electron/main.cjs && node --check electron/backend.cjs
 
   windows-installer:
+    needs: [backend, frontend]
+    timeout-minutes: 35
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - name: Prepare backend environment
@@ -57,41 +80,28 @@ jobs:
         working-directory: frontend
         shell: pwsh
         run: |
-          npm install
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run desktop:package
-      - name: Smoke test packaged backend and voice readiness
+      - uses: actions/download-artifact@v7
+        with:
+          name: test-audio
+          path: test-audio
+      - name: Verify packaged database and offline WebM recognition
+        shell: pwsh
+        run: ./scripts/test-package.ps1
+      - name: Checksum installer
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          $model = (Resolve-Path "backend/models/faster-whisper-small").Path
-          $env:VOICE_MODEL_PATH = $model
-          $db = (Join-Path $env:RUNNER_TEMP "voicepos-smoke.db").Replace([char]92, [char]47)
-          $env:DATABASE_URL = "sqlite:///$db"
-          $executable = (Resolve-Path "backend/dist/voicegrocery-backend.exe").Path
-          $backendDir = (Resolve-Path "backend").Path
-          $process = Start-Process -FilePath $executable -WorkingDirectory $backendDir -PassThru -NoNewWindow
-          try {
-            $ready = $false
-            for ($i = 0; $i -lt 100; $i++) {
-              if ($process.HasExited) { throw "Packaged backend exited during startup with code $($process.ExitCode)" }
-              try {
-                $health = Invoke-RestMethod "http://127.0.0.1:8000/health" -TimeoutSec 2
-                if ($health.database -eq "connected") { $ready = $true; break }
-              } catch { Start-Sleep -Seconds 1 }
-            }
-            if (!$ready) { throw "Packaged backend health check never became ready." }
-            $voice = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/voice/status" -TimeoutSec 10
-            if (!$voice.enabled) { throw "Bundled offline ASR is not ready: $($voice.message)" }
-            $sample = Join-Path $env:RUNNER_TEMP "voice-silence.wav"
-            & backend/.venv/Scripts/python.exe -c 'import wave,sys; w=wave.open(sys.argv[1],"wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000)); w.close()' $sample
-            $transcript = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/voice/transcribe" -Method Post -Form @{file=Get-Item $sample} -TimeoutSec 180
-            if ($null -eq $transcript.text) { throw "Speech transcription endpoint did not return a transcript field." }
-            Write-Host "Packaged backend and offline speech inference verified."
-          } finally {
-            if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+          Get-ChildItem frontend/release/*.exe | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "$hash  $($_.Name)" | Set-Content "$($_.FullName).sha256" -Encoding ascii
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: VoiceGroceryPOS-Windows-Installer
-          path: frontend/release/*.exe
+          compression-level: 0
+          path: |
+            frontend/release/*.exe
+            frontend/release/*.sha256
           if-no-files-found: error
