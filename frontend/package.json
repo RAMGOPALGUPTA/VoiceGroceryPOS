@@ -11,12 +11,14 @@
     "electron": "electron .",
     "desktop:dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
     "desktop:build": "npm run build && electron-builder --win nsis",
-    "desktop:package": "powershell -ExecutionPolicy Bypass -File ../scripts/build-backend.ps1 && npm run build && electron-builder --win nsis"
+    "desktop:package": "powershell -ExecutionPolicy Bypass -File ../scripts/build-backend.ps1 && npm run build && electron-builder --win nsis",
+    "format": "prettier --write src electron index.html vite.config.ts tsconfig.json package.json",
+    "format:check": "prettier --check src electron index.html vite.config.ts tsconfig.json package.json"
   },
   "dependencies": {
+    "lucide-react": "^0.468.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "lucide-react": "^0.468.0"
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
@@ -25,6 +27,7 @@
     "concurrently": "^9.1.2",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
+    "prettier": "3.5.3",
     "typescript": "~5.7.2",
     "vite": "^6.0.5",
     "wait-on": "^8.0.1"

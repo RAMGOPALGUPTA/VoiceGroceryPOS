@@ -1,0 +1,133 @@
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #18231dcc;
+  display: grid;
+  place-items: center;
+  z-index: 10;
+}
+
+.modal {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  background: #fafaf6;
+  border: 1px solid #d5d8cf;
+  border-radius: 7px;
+  padding: 23px;
+  box-shadow: 0 24px 80px #101a1590;
+}
+
+.modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal-heading h3 {
+  font-size: 18px;
+  margin: 5px 0 0;
+}
+
+.modal-close {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #d9ddd4;
+  background: transparent;
+  border-radius: 4px;
+  color: #687368;
+  display: grid;
+  place-items: center;
+}
+
+.modal label {
+  display: block;
+  margin-top: 13px;
+  font-size: 10px;
+  color: #687468;
+  font-weight: 650;
+}
+
+.modal input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid #d3d7cd;
+  border-radius: 4px;
+  background: #fff;
+  color: #2d372f;
+  outline: none;
+  font-size: 11px;
+}
+
+.modal input:focus {
+  border-color: #718b72;
+  box-shadow: 0 0 0 2px #dfe8dc;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.save-product {
+  width: 100%;
+  margin-top: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: #354d3e;
+  color: white;
+  padding: 11px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+@media (max-width: 1250px) {
+  .pos-layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 14px;
+  }
+
+  .pos-main {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+
+  .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  }
+}
+
+@media (max-width: 1050px) {
+  .pos-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .bill-panel {
+    min-height: 0;
+  }
+
+  .bill-items {
+    max-height: 240px;
+  }
+
+  .pos-main {
+    margin-left: 72px;
+    width: calc(100% - 72px);
+  }
+
+  .rail {
+    width: 72px;
+  }
+}
+
+.heading-actions {
+  display: flex;
+  gap: 8px;
+}
