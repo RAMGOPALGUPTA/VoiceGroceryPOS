@@ -20,7 +20,7 @@ XLSX primary; CSV secondary. Treat workbook content as untrusted. Never execute 
 | Cost Price | No | Future margin reports |
 | Tax Rate | No | Only after owner verifies setup |
 | Barcode | No | Future feature |
-| Aliases | No | Can be added in dashboard |
+| Aliases | No | Separate spoken names with a vertical bar. Commit adds new aliases and preserves existing ones. |
 
 ## Wizard
 

@@ -48,3 +48,33 @@ def test_bad_recording(tmp_path):
     path.write_bytes(b"invalid audio")
     with pytest.raises(ValueError):
         decode_recording(str(path))
+
+
+def test_runtime_opts_out_before_model_creation(monkeypatch, tmp_path):
+    import os
+    import sys
+
+    events = []
+
+    def fake_model(path, **kwargs):
+        assert kwargs["local_files_only"]
+        assert os.environ["HF_HUB_OFFLINE"] == "1"
+        assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
+        events.append("model")
+        return object()
+
+    monkeypatch.setattr(voice, "_MODEL", None)
+    monkeypatch.setattr(
+        voice, "voice_status", lambda: dict(package_available=True, model_available=True)
+    )
+    monkeypatch.setenv("VOICE_MODEL_PATH", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("HF_HUB_DISABLE_TELEMETRY", "0")
+    monkeypatch.setitem(
+        sys.modules,
+        "onnxruntime",
+        SimpleNamespace(disable_telemetry_events=lambda: events.append("disabled")),
+    )
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=fake_model))
+    voice._load_model()
+    assert events == ["disabled", "model"]

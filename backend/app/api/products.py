@@ -1,6 +1,3 @@
-import re
-import unicodedata
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
@@ -21,13 +18,9 @@ from app.schemas.product import (
     ProductRead,
     ProductUpdate,
 )
+from app.services.aliases import normalize_alias
 
 router = APIRouter()
-
-
-def normalize_alias(value: str) -> str:
-    value = unicodedata.normalize("NFKC", value).casefold().strip()
-    return re.sub(r"\s+", " ", value)
 
 
 @router.get("/products", response_model=list[ProductRead])

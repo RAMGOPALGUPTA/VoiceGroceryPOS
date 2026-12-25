@@ -51,3 +51,20 @@ def test_excel_import_is_previewed_before_commit_and_cannot_be_replayed():
     assert client.post(commit).status_code == 200
     assert client.post(commit).status_code == 409
     assert client.get(query).json()[0]["stock_quantity"] == "4.000"
+
+
+def test_imported_spoken_aliases_match_without_duplicate_entries():
+    csv = "sku,name,price,stock_unit,aliases\nAL-001,Test grain,50,kg,ਚੌਲ|चावल|CHAWL|chawl\n"
+    base = "/api/v1/inventory/import"
+    for _ in range(2):
+        preview = client.post(
+            f"{base}/preview", files={"file": ("test.csv", csv.encode())}
+        ).json()
+        assert client.post(f"{base}/{preview['import_id']}/commit").status_code == 200
+    product = client.get("/api/v1/products?q=AL-001").json()[0]
+    aliases = client.get(f"/api/v1/products/{product['id']}/aliases").json()
+    assert len(aliases) == 3
+    for phrase in ["ਦੋ ਕਿਲੋ ਚੌਲ", "दो किलो चावल", "do kilo chawl"]:
+        response = client.post("/api/v1/voice/interpret", json={"transcript": phrase})
+        assert response.json()["items"][0]["quantity"] == "2"
+        assert response.json()["items"][0]["product_id"] == product["id"]

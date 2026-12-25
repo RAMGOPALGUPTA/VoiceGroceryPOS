@@ -59,6 +59,14 @@ def _load_model():
                 f"Offline speech model not found at {model_path}. "
                 "Run: python -m scripts.setup_voice_model"
             )
+        # Runtime is local. Model download runs separately in setup_voice_model.
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        import onnxruntime
+
+        # faster-whisper uses ONNX Runtime for voice activity detection.
+        # Opt out before constructing any inference sessions.
+        onnxruntime.disable_telemetry_events()
         from faster_whisper import WhisperModel
 
         _MODEL = WhisperModel(

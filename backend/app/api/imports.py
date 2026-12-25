@@ -14,8 +14,10 @@ from app.core.clock import utc_now
 from app.database.session import get_db
 from app.models import (
     Product,
+    ProductAlias,
     StockMovement,
 )
+from app.services.aliases import split_aliases
 
 router = APIRouter()
 
@@ -30,6 +32,7 @@ _IMPORT_COLUMNS = {
     "selling_price": {"selling_price", "sale_price", "price", "mrp", "rate"},
     "stock_quantity": {"stock_quantity", "quantity", "stock", "opening_stock", "qty"},
     "brand": {"brand", "manufacturer"},
+    "aliases": {"alias", "aliases", "spoken_names"},
     "barcode": {"barcode", "ean", "upc"},
     "cost_price": {"cost_price", "purchase_price", "buying_price"},
     "stock_unit": {"stock_unit", "unit", "uom"},
@@ -110,6 +113,10 @@ async def inventory_import_preview(file: UploadFile = File(...), db: Session = D
                 row[field] = (
                     str(value).strip() if value is not None and str(value).strip() else None
                 )
+        try:
+            split_aliases(row.get("aliases"))
+        except ValueError as exc:
+            row["errors"].append(str(exc))
         if not row.get("sku"):
             row["errors"].append("sku is required")
         if not row.get("name"):
@@ -204,6 +211,15 @@ def inventory_import_commit(
                 for field in ("barcode", "stock_unit", "sale_unit"):
                     if row.get(field):
                         setattr(product, field, row[field])
+            if row.get("aliases"):
+                known = {entry.normalized_alias for entry in product.aliases}
+                for normalized, alias in split_aliases(row["aliases"]).items():
+                    if normalized not in known:
+                        product.aliases.append(
+                            ProductAlias(
+                                alias=alias, normalized_alias=normalized, language="mixed"
+                            )
+                        )
             if row.get("stock_quantity") is not None:
                 imported = Decimal(row["stock_quantity"])
                 before = Decimal(product.stock_quantity)
