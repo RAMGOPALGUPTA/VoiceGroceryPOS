@@ -4,6 +4,7 @@ Run once while internet is available:
     python -m scripts.setup_voice_model
 The desktop app then performs inference from local files only.
 """
+
 from pathlib import Path
 
 

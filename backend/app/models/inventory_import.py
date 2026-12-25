@@ -1,7 +1,10 @@
 from datetime import datetime
+
 from sqlalchemy import DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database.base import Base
+
 
 class InventoryImport(Base):
     __tablename__ = "inventory_imports"

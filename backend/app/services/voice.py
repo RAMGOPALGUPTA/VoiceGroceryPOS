@@ -3,6 +3,7 @@
 The model is deliberately loaded from disk only. No inference-time downloads or
 remote speech services are used.
 """
+
 import importlib.util
 import os
 from pathlib import Path
@@ -23,7 +24,11 @@ def configured_model_path() -> Path:
 def voice_status() -> dict:
     model_path = configured_model_path()
     package_available = importlib.util.find_spec("faster_whisper") is not None
-    model_available = model_path.is_dir() and (model_path / "model.bin").is_file() and (model_path / "config.json").is_file()
+    model_available = (
+        model_path.is_dir()
+        and (model_path / "model.bin").is_file()
+        and (model_path / "config.json").is_file()
+    )
     return {
         "enabled": package_available and model_available,
         "package_available": package_available,
@@ -33,7 +38,7 @@ def voice_status() -> dict:
             "Offline voice is ready."
             if package_available and model_available
             else "Install backend/requirements-voice.txt and run "
-                 "python -m scripts.setup_voice_model to enable offline voice."
+            "python -m scripts.setup_voice_model to enable offline voice."
         ),
     }
 
@@ -46,8 +51,7 @@ def _load_model():
         status = voice_status()
         if not status["package_available"]:
             raise ImportError(
-                "Offline speech package is missing. Run: "
-                "pip install -r requirements-voice.txt"
+                "Offline speech package is missing. Run: pip install -r requirements-voice.txt"
             )
         model_path = configured_model_path()
         if not status["model_available"]:
@@ -56,6 +60,7 @@ def _load_model():
                 "Run: python -m scripts.setup_voice_model"
             )
         from faster_whisper import WhisperModel
+
         _MODEL = WhisperModel(
             str(model_path),
             device=os.getenv("VOICE_DEVICE", "cpu"),
@@ -66,9 +71,12 @@ def _load_model():
 
 
 def transcribe_file(audio_path: str):
+    from app.services.audio import decode_recording
+
+    samples = decode_recording(audio_path)
     model = _load_model()
     segments, info = model.transcribe(
-        audio_path,
+        samples,
         beam_size=5,
         vad_filter=True,
         condition_on_previous_text=False,
